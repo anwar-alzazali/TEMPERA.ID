@@ -145,7 +145,7 @@ async function kasAmbilSemuaTransaksiL() {
   const semua = [];
   for (let dari = 0; ; dari += ukuran) {
     const q = await sb.from('kas_transaksi').select('*')
-      .order('tanggal', { ascending: true }).order('created_at', { ascending: true })
+      .order('tanggal', { ascending: true }).order('created_at', { ascending: true }).order('id', { ascending: true })
       .range(dari, dari + ukuran - 1);
     if (q.error) throw new Error(q.error.message);
     const halaman = q.data || [];
@@ -165,7 +165,7 @@ function kasPeriodeValidL(tampilkanPesan = true) {
 function kasHitungPeriodeL() {
   const mulai = $('#kasMulaiL').value, akhir = $('#kasAkhirL').value;
   const urut = [...KAS_DATA_LAPORAN].sort((a,b) => String(a.tanggal).localeCompare(String(b.tanggal)) || String(a.created_at || '').localeCompare(String(b.created_at || '')));
-  const awal = urut.filter(r => !mulai || String(r.tanggal).slice(0,10) < mulai).reduce((s,r) => s + Number(r.jumlah || 0), 0);
+  const awal = mulai ? urut.filter(r => String(r.tanggal).slice(0,10) < mulai).reduce((s,r) => s + Number(r.jumlah || 0), 0) : 0;
   const pilih = urut.filter(r => (!mulai || String(r.tanggal).slice(0,10) >= mulai) && (!akhir || String(r.tanggal).slice(0,10) <= akhir));
   const masuk = pilih.filter(r => Number(r.jumlah)>0).reduce((s,r)=>s+Number(r.jumlah),0);
   const keluar = Math.abs(pilih.filter(r=>Number(r.jumlah)<0).reduce((s,r)=>s+Number(r.jumlah),0));
