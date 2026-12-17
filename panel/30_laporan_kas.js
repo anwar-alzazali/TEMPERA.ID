@@ -66,7 +66,7 @@ VIEWS.kas = async function () {
   const perBulan = new Map();
   const ambil = (tanggal) => {
     const m = String(tanggal || '').slice(0, 7);
-    if (!/^\\d{4}-\\d{2}$/.test(m)) return null;
+    if (!/^\d{4}-\d{2}$/.test(m)) return null;
     if (!perBulan.has(m)) perBulan.set(m, { kas: 0, lain: 0, khusus: {}, keluar: 0, rincianKeluar: {} });
     return perBulan.get(m);
   };
