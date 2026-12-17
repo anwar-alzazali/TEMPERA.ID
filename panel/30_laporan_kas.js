@@ -70,14 +70,15 @@ VIEWS.kas = async function () {
       <div class="help" style="margin-top:8px">Satu link sama untuk semua anggota &mdash; semua orang melihat pembukuan yang sama persis. Ganti token akan langsung mematikan link lama.</div>
     </div>
     <div class="card"><div class="tablewrap"><table>
-      <thead><tr><th>Tanggal</th><th>Jenis</th><th>Keterangan</th><th class="num">Jumlah</th><th class="num">Saldo</th></tr></thead>
-      <tbody>${KAS_ROWS.map((r, i) => `<tr>
+      <thead><tr><th>Tanggal</th><th>Jenis</th><th>Keterangan</th><th class="num">Pemasukan</th><th class="num">Pengeluaran</th><th class="num">Saldo</th></tr></thead>
+      <tbody>${KAS_ROWS.map((r) => `<tr>
         <td class="small">${esc(tglPendek(r.tanggal))}</td>
         <td>${esc(KAS_JENIS[r.jenis] || r.jenis)}${r.driver_slug ? `<div class="small">${esc(driverName(r.driver_slug))}</div>` : ''}</td>
         <td>${esc(r.keterangan || '-')}</td>
-        <td class="num" style="color:${r.jumlah < 0 ? 'var(--danger)' : '#166534'}">${r.jumlah < 0 ? '- ' : '+ '}${rp(Math.abs(r.jumlah))}</td>
+        <td class="num" style="color:#166534">${r.jumlah > 0 ? rp(r.jumlah) : '—'}</td>
+        <td class="num" style="color:var(--danger)">${r.jumlah < 0 ? rp(Math.abs(r.jumlah)) : '—'}</td>
         <td class="num">${rp(r.saldoSaat)}</td>
-      </tr>`).join('') || `<tr><td colspan="5" class="empty">Belum ada transaksi.</td></tr>`}</tbody>
+      </tr>`).join('') || `<tr><td colspan="6" class="empty">Belum ada transaksi.</td></tr>`}</tbody>
     </table></div></div>`;
 
   $('#btnKasNew').addEventListener('click', openKasForm);

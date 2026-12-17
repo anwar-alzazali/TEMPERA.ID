@@ -465,12 +465,13 @@ function gambarKas(k, iu){
       <div class="stat"><div class="v">${rp(k.keluar)}</div><div class="l">Total keluar</div></div>
     </div>
     <div class="note">Pembukuan yang sama untuk semua anggota. Transaksi terbaru di atas.</div>`
-    +(transaksiTampil.length?transaksiTampil.map((x)=>`<article class="card kas">
-      <div class="top"><div><b>${esc(KAS_JENIS[x.jenis]||x.jenis)}</b><div class="note">${esc(tglPendek(x.tanggal))}${x.nama?' • '+esc(x.nama):''}</div></div>
-      <div class="j ${x.jumlah<0?'min':'plus'}">${x.jumlah<0?'− ':'+ '}${rp(Math.abs(x.jumlah))}</div></div>
-      ${x.keterangan?`<div class="note">${esc(x.keterangan)}</div>`:''}
-      <div class="note">Saldo setelahnya: ${rp(x.saldo)}</div>
-    </article>`).join(''):'<div class="card empty">Belum ada transaksi kas.</div>');
+    +(transaksiTampil.length?`<div class="card" style="padding:12px"><div class="rekap"><table><thead><tr><th>Tanggal</th><th>Jenis / Keterangan</th><th>Masuk</th><th>Keluar</th><th>Saldo</th></tr></thead><tbody>${transaksiTampil.map((x)=>`<tr>
+      <td>${esc(tglPendek(x.tanggal))}</td>
+      <td style="text-align:left"><b>${esc(KAS_JENIS[x.jenis]||x.jenis)}</b>${x.nama?`<div class="note">${esc(x.nama)}</div>`:''}${x.keterangan?`<div class="note">${esc(x.keterangan)}</div>`:''}</td>
+      <td style="color:var(--ok);font-weight:800">${x.jumlah>0?rp(x.jumlah):'—'}</td>
+      <td style="color:var(--danger);font-weight:800">${x.jumlah<0?rp(Math.abs(x.jumlah)):'—'}</td>
+      <td>${rp(x.saldo)}</td>
+    </tr>`).join('')}</tbody></table></div></div>`:'<div class="card empty">Belum ada transaksi kas.</div>');
   if(iu){
     const kolomCetak=kolomIuranTampil(iu);
     const periodeCetak=kolomCetak.length?`Periode ${blnPanjang(kolomCetak[0].bulan)} – ${blnPanjang(kolomCetak[kolomCetak.length-1].bulan)}`:'Periode mulai November 2026';
