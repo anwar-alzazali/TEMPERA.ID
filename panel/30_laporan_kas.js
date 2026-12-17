@@ -129,3 +129,97 @@ function openKasForm() {
     toast('Tersimpan'); closeModal(); nav('kas');
   });
 }
+
+
+/* ---------- PENYEMPURNAAN KAS: FILTER PERIODE & EKSPOR ---------- */
+const KAS_JENIS_LAPORAN = { setoran_driver: 'Setoran driver', komisi_admin: 'Komisi admin (otomatis)', pengeluaran: 'Pengeluaran manual', lainnya: 'Pemasukan manual' };
+let KAS_DATA_LAPORAN = [];
+const kasRpL = (n) => 'Rp' + Math.round(Number(n) || 0).toLocaleString('id-ID');
+const kasTodayL = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' });
+function kasHitungPeriodeL() {
+  const mulai = $('#kasMulaiL').value, akhir = $('#kasAkhirL').value;
+  const urut = [...KAS_DATA_LAPORAN].sort((a,b) => String(a.tanggal).localeCompare(String(b.tanggal)) || String(a.created_at || '').localeCompare(String(b.created_at || '')));
+  const awal = urut.filter(r => !mulai || String(r.tanggal).slice(0,10) < mulai).reduce((s,r) => s + Number(r.jumlah || 0), 0);
+  const pilih = urut.filter(r => (!mulai || String(r.tanggal).slice(0,10) >= mulai) && (!akhir || String(r.tanggal).slice(0,10) <= akhir));
+  const masuk = pilih.filter(r => Number(r.jumlah)>0).reduce((s,r)=>s+Number(r.jumlah),0);
+  const keluar = Math.abs(pilih.filter(r=>Number(r.jumlah)<0).reduce((s,r)=>s+Number(r.jumlah),0));
+  let saldo = awal;
+  const baris = pilih.map(r => { saldo += Number(r.jumlah || 0); return {...r,saldoLaporan:saldo}; }).reverse();
+  return {mulai,akhir,awal,masuk,keluar,akhirSaldo:saldo,baris,jumlah:pilih.length};
+}
+const _kasLaporanLama = VIEWS.kas;
+VIEWS.kas = async function () {
+  $('#view').innerHTML = '<div class="empty">Memuat kas…</div>';
+  const q = await sb.from('kas_transaksi').select('*').order('tanggal',{ascending:true}).order('created_at',{ascending:true});
+  if(q.error){ $('#view').innerHTML='<div class="empty">Gagal memuat: '+esc(q.error.message)+'</div>'; return; }
+  KAS_DATA_LAPORAN = q.data || [];
+  const awalBulan = kasTodayL().slice(0,8)+'01';
+  const link = (S.siteUrl && S.kasToken) ? S.siteUrl+'/kas.html?t='+S.kasToken : '';
+  $('#view').innerHTML =
+    '<div class="bar" style="justify-content:space-between;align-items:center"><h2 style="margin:0">Kas</h2><button class="btn" id="btnKasNewL" type="button">+ Tambah transaksi</button></div>'+
+    '<div class="card" style="margin:12px 0"><h2 style="margin-top:0">Periode laporan</h2><div class="fgrid">'+
+    '<div><label>Dari tanggal<input id="kasMulaiL" type="date" value="'+awalBulan+'"></label></div>'+
+    '<div><label>Sampai tanggal<input id="kasAkhirL" type="date" value="'+kasTodayL()+'"></label></div></div>'+
+    '<div class="mbtns" style="justify-content:flex-start;margin-top:10px"><button class="btn ghost sm" id="kasPdfL" type="button">Ekspor PDF</button><button class="btn ghost sm" id="kasXlsL" type="button">Ekspor Excel</button></div></div>'+
+    '<div id="kasRingkasL"></div><div class="card"><div class="tablewrap"><table><thead><tr><th>Tanggal</th><th>Jenis</th><th>Keterangan</th><th class="num">Jumlah</th><th class="num">Saldo berjalan</th></tr></thead><tbody id="kasIsiL"></tbody></table></div></div>'+
+    '<div class="card" style="margin-top:14px"><h2>Link kas untuk anggota</h2><div class="mbtns" style="justify-content:flex-start">'+
+    (link ? '<button class="btn ghost sm" type="button" data-copy="'+esc(link)+'">Salin link</button><a class="btn ghost sm" href="'+esc(link)+'" target="_blank" rel="noopener" style="text-decoration:none">Buka</a>' : '<span class="small">Alamat situs belum diisi di Pengaturan (site_url)</span>')+
+    '<button class="btn ghost sm" id="btnKasRotateL" type="button">Ganti token</button></div><div class="help" style="margin-top:8px">Satu link sama untuk semua anggota. Ganti token akan mematikan link lama.</div></div>';
+  const render = () => {
+    const d=kasHitungPeriodeL();
+    $('#kasRingkasL').innerHTML='<div class="stats">'+
+      '<div class="stat"><div class="v">'+kasRpL(d.awal)+'</div><div class="l">Saldo awal periode</div></div>'+
+      '<div class="stat"><div class="v">'+kasRpL(d.masuk)+'</div><div class="l">Total pemasukan</div></div>'+
+      '<div class="stat"><div class="v">'+kasRpL(d.keluar)+'</div><div class="l">Total pengeluaran</div></div>'+
+      '<div class="stat"><div class="v">'+kasRpL(d.akhirSaldo)+'</div><div class="l">Saldo akhir periode</div></div></div>'+
+      '<div class="help" style="margin:0 0 12px">Jumlah transaksi: '+d.jumlah+' · Saldo akhir = saldo awal + pemasukan − pengeluaran.</div>';
+    $('#kasIsiL').innerHTML=d.baris.map(r=>'<tr><td class="small">'+esc(tglPendek(r.tanggal))+'</td><td>'+esc(KAS_JENIS_LAPORAN[r.jenis]||r.jenis)+
+      (r.driver_slug?'<div class="small">'+esc(driverName(r.driver_slug))+'</div>':'')+'</td><td>'+esc(r.keterangan||'-')+'</td>'+
+      '<td class="num" style="color:'+(r.jumlah<0?'var(--danger)':'#166534')+'">'+(r.jumlah<0?'− ':'+ ')+kasRpL(Math.abs(r.jumlah))+'</td>'+
+      '<td class="num">'+kasRpL(r.saldoLaporan)+'</td></tr>').join('') || '<tr><td colspan="5" class="empty">Tidak ada transaksi pada periode ini.</td></tr>';
+  };
+  $('#kasMulaiL').addEventListener('change',render); $('#kasAkhirL').addEventListener('change',render);
+  $('#btnKasNewL').addEventListener('click',openKasFormL);
+  $('#kasPdfL').addEventListener('click',eksporKasPdfL); $('#kasXlsL').addEventListener('click',eksporKasExcelL);
+  $('#btnKasRotateL').addEventListener('click',async()=>{ if(!confirm('Ganti token link kas? Link lama akan berhenti berfungsi.'))return; const r=await sb.rpc('rotate_kas_token'); if(r.error){toast(r.error.message,true);return;} S.kasToken=r.data; toast('Token diganti. Bagikan link baru ke anggota.'); nav('kas'); });
+  render();
+};
+function kasBarisEksporL(d){ return d.baris.slice().reverse().map(r=>[String(r.tanggal).slice(0,10),KAS_JENIS_LAPORAN[r.jenis]||r.jenis,r.keterangan||'',Number(r.jumlah)>0?Number(r.jumlah):0,Number(r.jumlah)<0?Math.abs(Number(r.jumlah)):0,Number(r.saldoLaporan)]); }
+function eksporKasExcelL(){
+  if(typeof XLSX==='undefined'){toast('Modul Excel belum termuat. Muat ulang halaman.',true);return;}
+  const d=kasHitungPeriodeL(), data=[['LAPORAN KAS TEMPERA'],['Periode',d.mulai||'Awal','s.d.',d.akhir||'Hari ini'],['Saldo awal',d.awal],['Total pemasukan',d.masuk],['Total pengeluaran',d.keluar],['Saldo akhir',d.akhirSaldo],[],['Tanggal','Jenis','Keterangan','Pemasukan','Pengeluaran','Saldo berjalan'],...kasBarisEksporL(d)];
+  const wb=XLSX.utils.book_new(), ws=XLSX.utils.aoa_to_sheet(data);
+  ws['!cols']=[{wch:14},{wch:28},{wch:42},{wch:18},{wch:18},{wch:20}];
+  XLSX.utils.book_append_sheet(wb,ws,'Laporan Kas');
+  XLSX.writeFile(wb,'laporan-kas-tempera-'+(d.mulai||'awal')+'-'+(d.akhir||'akhir')+'.xlsx');
+}
+function eksporKasPdfL(){
+  const d=kasHitungPeriodeL(), w=window.open('','_blank');
+  if(!w){toast('Izinkan pop-up untuk membuat PDF',true);return;}
+  const rows=kasBarisEksporL(d).map(r=>'<tr><td>'+esc(r[0])+'</td><td>'+esc(r[1])+'</td><td>'+esc(r[2])+'</td><td class="n">'+kasRpL(r[3])+'</td><td class="n">'+kasRpL(r[4])+'</td><td class="n">'+kasRpL(r[5])+'</td></tr>').join('');
+  w.document.write('<!doctype html><html lang="id"><head><meta charset="utf-8"><title>Laporan Kas TEMPERA</title><style>body{font:12px Arial;color:#172033;margin:24px}h1{font-size:20px}.sub{color:#64748b}table{width:100%;border-collapse:collapse;font-size:10px;margin-top:16px}th,td{border:1px solid #cbd5e1;padding:6px;text-align:left}th{background:#e0f2fe}.n{text-align:right}.sum{display:flex;gap:10px;margin:16px 0}.sum div{border:1px solid #cbd5e1;padding:10px;flex:1}.sum b{display:block;margin-top:5px}@page{size:A4 landscape;margin:12mm}@media print{body{margin:0}}</style></head><body><h1>TEMPERA — Laporan Kas</h1><div class="sub">Periode '+esc(d.mulai||'awal')+' s.d. '+esc(d.akhir||'hari ini')+' · Dicetak '+esc(new Date().toLocaleString('id-ID',{timeZone:'Asia/Jakarta'}))+' WIB</div><div class="sum"><div>Saldo awal<b>'+kasRpL(d.awal)+'</b></div><div>Pemasukan<b>'+kasRpL(d.masuk)+'</b></div><div>Pengeluaran<b>'+kasRpL(d.keluar)+'</b></div><div>Saldo akhir<b>'+kasRpL(d.akhirSaldo)+'</b></div></div><table><thead><tr><th>Tanggal</th><th>Jenis</th><th>Keterangan</th><th>Pemasukan</th><th>Pengeluaran</th><th>Saldo berjalan</th></tr></thead><tbody>'+(rows||'<tr><td colspan="6">Tidak ada transaksi pada periode ini.</td></tr>')+'</tbody></table><script>window.onload=function(){window.print()}</script></body></html>');
+  w.document.close();
+}
+function openKasFormL(){
+  const dr=S.drivers.map(d=>'<option value="'+esc(d.slug)+'">'+esc(d.name)+'</option>').join(''), today=kasTodayL();
+  openModal('<h2>Tambah transaksi kas</h2><div class="fgrid">'+
+    '<div><label>Jenis transaksi<select id="kJenisL"><option value="lainnya">Pemasukan manual</option><option value="pengeluaran">Pengeluaran manual</option><option value="setoran_driver">Setoran driver</option></select></label></div>'+
+    '<div><label>Tanggal<input id="kTanggalL" type="date" value="'+today+'"></label></div>'+
+    '<div id="kDriverWrapL"><label>Driver<select id="kDriverL">'+dr+'</select></label></div>'+
+    '<div id="kKategoriWrapL"><label>Kategori<select id="kKategoriL"><option value="">Pilih kategori</option><option>Operasional</option><option>BBM</option><option>Tol dan parkir</option><option>Perawatan kendaraan</option><option>Pendapatan lain</option><option>Lain-lain</option></select></label></div>'+
+    '<div><label>Jumlah (Rp)<input id="kJumlahL" type="number" min="1" step="1" placeholder="mis. 50000"></label></div>'+
+    '<div class="full"><label>Keterangan<input id="kKetL" type="text" maxlength="240" placeholder="Keterangan transaksi"></label></div></div>'+
+    '<div class="mbtns"><button class="btn ghost" id="kBatalL" type="button">Batal</button><button class="btn" id="kSimpanL" type="button">Simpan</button></div>');
+  const jenis=$('#kJenisL'), toggle=()=>{ $('#kDriverWrapL').style.display=jenis.value==='setoran_driver'?'':'none'; $('#kKategoriWrapL').style.display=jenis.value==='setoran_driver'?'none':''; };
+  jenis.addEventListener('change',toggle); toggle(); $('#kBatalL').addEventListener('click',closeModal);
+  $('#kSimpanL').addEventListener('click',async()=>{
+    let jumlah=Number($('#kJumlahL').value); const tipe=jenis.value, driver=tipe==='setoran_driver'?($('#kDriverL').value||null):null, kategori=tipe==='setoran_driver'?'':$('#kKategoriL').value;
+    if(!Number.isFinite(jumlah)||jumlah<=0){toast('Jumlah harus lebih dari 0',true);return;}
+    if(tipe==='setoran_driver'&&!driver){toast('Pilih drivernya',true);return;}
+    if(tipe!=='setoran_driver'&&!kategori){toast('Pilih kategori transaksi',true);return;}
+    const ket=[kategori,$('#kKetL').value.trim()].filter(Boolean).join(' — ')||null;
+    if(tipe==='pengeluaran')jumlah=-Math.abs(jumlah);
+    const r=await sb.from('kas_transaksi').insert({jenis:tipe,tanggal:$('#kTanggalL').value||today,jumlah,keterangan:ket,driver_slug:driver});
+    if(r.error){toast(r.error.message,true);return;} toast('Transaksi kas tersimpan'); closeModal(); nav('kas');
+  });
+}
