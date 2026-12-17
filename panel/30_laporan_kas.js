@@ -98,10 +98,16 @@ VIEWS.kas = async function () {
   const kasLink = (S.siteUrl && S.kasToken) ? `${S.siteUrl}/kas.html?t=${S.kasToken}` : '';
   let halaman = 0;
   const ukuran = 6;
+  const bulanTerpilih = () => {
+    const dari = $('#kasDari').value;
+    const sampai = $('#kasSampai').value;
+    return bulan.filter((b) => (!dari || b >= dari) && (!sampai || b <= sampai));
+  };
   const renderRingkasan = () => {
-    const jumlahHalaman = Math.max(1, Math.ceil(bulan.length / ukuran));
+    const bulanFilter = bulanTerpilih();
+    const jumlahHalaman = Math.max(1, Math.ceil(bulanFilter.length / ukuran));
     halaman = Math.min(halaman, jumlahHalaman - 1);
-    const tampil = bulan.slice(Math.max(0, bulan.length - (halaman + 1) * ukuran), bulan.length - halaman * ukuran).reverse();
+    const tampil = bulanFilter.slice(Math.max(0, bulanFilter.length - (halaman + 1) * ukuran), bulanFilter.length - halaman * ukuran).reverse();
     const kolomKhusus = judulKhusus.map((j) => `<th class="num">${esc(j)}</th>`).join('');
     const rows = tampil.map((b) => {
       const x = perBulan.get(b);
@@ -115,9 +121,9 @@ VIEWS.kas = async function () {
       <thead><tr><th>Bulan</th><th class="num">Iuran kas</th>${kolomKhusus}<th class="num">Pemasukan lain</th><th>Rincian pengeluaran</th><th class="num">Total keluar</th><th class="num">Surplus / defisit</th><th class="num">Saldo akhir</th></tr></thead>
       <tbody>${rows || `<tr><td colspan="${7 + judulKhusus.length}" class="empty">Belum ada pemasukan atau pengeluaran.</td></tr>`}</tbody></table></div>
       <div class="bar" style="justify-content:space-between;align-items:center;margin-top:10px">
-        <span class="small">Menampilkan ${tampil.length ? tampil.length + ' bulan' : '0 bulan'} · Halaman ${halaman + 1} dari ${jumlahHalaman}</span>
+        <span class="small">Menampilkan ${tampil.length ? tampil.length + ' bulan' : '0 bulan'} dari ${bulanFilter.length} bulan terpilih · Halaman ${halaman + 1} dari ${jumlahHalaman}</span>
         <div class="mbtns"><button class="btn ghost sm" type="button" id="kasLebihBaru" ${halaman === 0 ? 'disabled' : ''}>Lebih baru</button>
-        <button class="btn ghost sm" type="button" id="kasLebihLama" ${(halaman + 1) * ukuran >= bulan.length ? 'disabled' : ''}>Lebih lama</button></div></div>`;
+        <button class="btn ghost sm" type="button" id="kasLebihLama" ${(halaman + 1) * ukuran >= bulanFilter.length ? 'disabled' : ''}>Lebih lama</button></div></div>`;
     $('#kasLebihBaru').addEventListener('click', () => { halaman = Math.max(0, halaman - 1); renderRingkasan(); });
     $('#kasLebihLama').addEventListener('click', () => { halaman++; renderRingkasan(); });
   };
@@ -139,8 +145,12 @@ VIEWS.kas = async function () {
       <div class="help" style="margin-top:8px">Satu link sama untuk semua anggota — semua orang melihat pembukuan yang sama. Ganti token akan mematikan link lama.</div>
     </div>
     <div class="card"><h2>Ringkasan kas per bulan</h2>
-      <div class="help" style="margin-bottom:10px">Iuran khusus mengikuti judul yang dibuat di Panel Admin. Hanya pembayaran yang benar-benar tercatat yang dihitung; rincian transaksi tetap tersimpan sebagai arsip.</div>
+      <div class="help" style="margin-bottom:10px">Pilih rentang bulan yang ingin dilihat. Kosongkan salah satu atau kedua tanggal untuk rentang terbuka. Saldo akhir tetap merupakan saldo kumulatif buku kas.</div>
+      <div class="row2" style="margin-bottom:12px"><label>Dari bulan<input id="kasDari" type="month"></label><label>Sampai bulan<input id="kasSampai" type="month"></label><button class="btn ghost sm" type="button" id="kasResetRentang">Tampilkan semua</button></div>
       <div id="kasRingkasan"><div class="empty">Memuat…</div></div></div>`;
+  $('#kasDari').addEventListener('change', () => { halaman = 0; if ($('#kasSampai').value && $('#kasDari').value > $('#kasSampai').value) $('#kasSampai').value = $('#kasDari').value; renderRingkasan(); });
+  $('#kasSampai').addEventListener('change', () => { halaman = 0; if ($('#kasDari').value && $('#kasSampai').value < $('#kasDari').value) $('#kasDari').value = $('#kasSampai').value; renderRingkasan(); });
+  $('#kasResetRentang').addEventListener('click', () => { $('#kasDari').value = ''; $('#kasSampai').value = ''; halaman = 0; renderRingkasan(); });
   renderRingkasan();
   $('#btnKasNew').addEventListener('click', openKasForm);
   $('#btnKasRotate').addEventListener('click', async () => {
