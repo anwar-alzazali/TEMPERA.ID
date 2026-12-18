@@ -41,25 +41,100 @@ async function loadLaporan() {
 }
 
 /* ---------- KAS ---------- */
-const KAS_JENIS = { setoran_driver: 'Setoran driver', komisi_admin: 'Komisi admin (otomatis)', pengeluaran: 'Pengeluaran', lainnya: 'Lainnya' };
+const KAS_JENIS = { setoran_driver: 'Iuran kas', komisi_admin: 'Komisi admin (otomatis)', pengeluaran: 'Pengeluaran', lainnya: 'Pemasukan lain' };
 let KAS_ROWS = [];
 VIEWS.kas = async function () {
-  const { data, error } = await sb.from('kas_transaksi').select('*').order('tanggal', { ascending: true }).order('created_at', { ascending: true });
-  if (error) { $('#view').innerHTML = `<div class="empty">Gagal memuat: ${esc(error.message)}</div>`; return; }
-  let saldo = 0;
-  KAS_ROWS = (data || []).map((r) => { saldo += Number(r.jumlah); return { ...r, saldoSaat: saldo }; }).reverse();
-  const totalMasuk = (data || []).filter((r) => r.jumlah > 0).reduce((a, r) => a + Number(r.jumlah), 0);
-  const totalKeluar = (data || []).filter((r) => r.jumlah < 0).reduce((a, r) => a + Number(r.jumlah), 0);
+  const [kr, ir, br] = await Promise.all([
+    sb.from('kas_transaksi').select('*').order('tanggal', { ascending: true }).order('created_at', { ascending: true }),
+    sb.from('iuran_khusus').select('id,judul').order('id', { ascending: true }),
+    sb.from('iuran_khusus_bayar').select('id,iuran_id,jumlah,tanggal,kas_pending_id').order('tanggal', { ascending: true })
+  ]);
+  const gagal = kr.error || ir.error || br.error;
+  if (gagal) { $('#view').innerHTML = `<div class="empty">Gagal memuat laporan kas: ${esc(gagal.message)}</div>`; return; }
 
+  const transaksi = kr.data || [];
+  const khusus = ir.data || [];
+  const bayarKhusus = br.data || [];
+  const judulPerId = new Map(khusus.map((x) => [String(x.id), x.judul || 'Iuran khusus tanpa judul']));
+  const judulKhusus = [...new Set(khusus.map((x) => x.judul || 'Iuran khusus tanpa judul'))];
+  const idKasPending = new Set(transaksi.filter((x) => x.kas_pending_id).map((x) => String(x.kas_pending_id)));
+  let saldo = 0;
+  KAS_ROWS = transaksi.map((r) => { saldo += Number(r.jumlah) || 0; return { ...r, saldoSaat: saldo }; }).reverse();
+  const totalMasuk = transaksi.filter((r) => Number(r.jumlah) > 0).reduce((a, r) => a + Number(r.jumlah), 0)
+    + bayarKhusus.filter((r) => !r.kas_pending_id || !idKasPending.has(String(r.kas_pending_id))).reduce((a, r) => a + Number(r.jumlah || 0), 0);
+  const totalKeluar = transaksi.filter((r) => Number(r.jumlah) < 0).reduce((a, r) => a + Number(r.jumlah), 0);
+  const perBulan = new Map();
+  const ambil = (tanggal) => {
+    const m = String(tanggal || '').slice(0, 7);
+    if (!/^\d{4}-\d{2}$/.test(m)) return null;
+    if (!perBulan.has(m)) perBulan.set(m, { kas: 0, lain: 0, khusus: {}, keluar: 0, rincianKeluar: {} });
+    return perBulan.get(m);
+  };
+  transaksi.forEach((r) => {
+    const x = ambil(r.tanggal); if (!x) return;
+    const n = Number(r.jumlah) || 0;
+    if (n > 0 && r.jenis === 'setoran_driver') x.kas += n;
+    else if (n > 0) x.lain += n;
+    else if (n < 0) {
+      const v = Math.abs(n); x.keluar += v;
+      const ket = (r.keterangan || 'Pengeluaran tanpa keterangan').trim();
+      x.rincianKeluar[ket] = (x.rincianKeluar[ket] || 0) + v;
+    }
+  });
+  bayarKhusus.forEach((r) => {
+    if (r.kas_pending_id && idKasPending.has(String(r.kas_pending_id))) return;
+    const x = ambil(r.tanggal); if (!x) return;
+    const judul = judulPerId.get(String(r.iuran_id)) || 'Iuran khusus lainnya';
+    x.khusus[judul] = (x.khusus[judul] || 0) + (Number(r.jumlah) || 0);
+  });
+  const bulan = [...perBulan.keys()].sort();
+  let saldoBerjalan = 0;
+  bulan.forEach((b) => {
+    const x = perBulan.get(b);
+    const masuk = x.kas + x.lain + Object.values(x.khusus).reduce((a, n) => a + n, 0);
+    saldoBerjalan += masuk - x.keluar;
+    x.masuk = masuk; x.surplus = masuk - x.keluar; x.saldoAkhir = saldoBerjalan;
+  });
   const kasLink = (S.siteUrl && S.kasToken) ? `${S.siteUrl}/kas.html?t=${S.kasToken}` : '';
+  let halaman = 0;
+  const ukuran = 6;
+  const bulanTerpilih = () => {
+    const dari = $('#kasDari').value;
+    const sampai = $('#kasSampai').value;
+    return bulan.filter((b) => (!dari || b >= dari) && (!sampai || b <= sampai));
+  };
+  const renderRingkasan = () => {
+    const bulanFilter = bulanTerpilih();
+    const jumlahHalaman = Math.max(1, Math.ceil(bulanFilter.length / ukuran));
+    halaman = Math.min(halaman, jumlahHalaman - 1);
+    const tampil = bulanFilter.slice(Math.max(0, bulanFilter.length - (halaman + 1) * ukuran), bulanFilter.length - halaman * ukuran).reverse();
+    const kolomKhusus = judulKhusus.map((j) => `<th class="num">${esc(j)}</th>`).join('');
+    const rows = tampil.map((b) => {
+      const x = perBulan.get(b);
+      const rincian = Object.entries(x.rincianKeluar).sort((a, c) => c[1] - a[1]).map(([k, n]) => `<div class="small">${esc(k)}: ${rp(n)}</div>`).join('') || '—';
+      return `<tr><td><b>${esc(new Date(b + '-15T00:00:00').toLocaleDateString('id-ID', { month: 'long', year: 'numeric' }))}</b></td>
+        <td class="num">${rp(x.kas)}</td>${judulKhusus.map((j) => `<td class="num">${rp(x.khusus[j] || 0)}</td>`).join('')}
+        <td class="num">${rp(x.lain)}</td><td>${rincian}</td><td class="num">${rp(x.keluar)}</td>
+        <td class="num" style="color:${x.surplus < 0 ? 'var(--danger)' : '#166534'};font-weight:700">${rp(x.surplus)}</td><td class="num"><b>${rp(x.saldoAkhir)}</b></td></tr>`;
+    }).join('');
+    $('#kasRingkasan').innerHTML = `<div class="tablewrap"><table style="min-width:${680 + judulKhusus.length * 125}px">
+      <thead><tr><th>Bulan</th><th class="num">Iuran kas</th>${kolomKhusus}<th class="num">Pemasukan lain</th><th>Rincian pengeluaran</th><th class="num">Total keluar</th><th class="num">Surplus / defisit</th><th class="num">Saldo akhir</th></tr></thead>
+      <tbody>${rows || `<tr><td colspan="${7 + judulKhusus.length}" class="empty">Belum ada pemasukan atau pengeluaran.</td></tr>`}</tbody></table></div>
+      <div class="bar" style="justify-content:space-between;align-items:center;margin-top:10px">
+        <span class="small">Menampilkan ${tampil.length ? tampil.length + ' bulan' : '0 bulan'} dari ${bulanFilter.length} bulan terpilih · Halaman ${halaman + 1} dari ${jumlahHalaman}</span>
+        <div class="mbtns"><button class="btn ghost sm" type="button" id="kasLebihBaru" ${halaman === 0 ? 'disabled' : ''}>Lebih baru</button>
+        <button class="btn ghost sm" type="button" id="kasLebihLama" ${(halaman + 1) * ukuran >= bulanFilter.length ? 'disabled' : ''}>Lebih lama</button></div></div>`;
+    $('#kasLebihBaru').addEventListener('click', () => { halaman = Math.max(0, halaman - 1); renderRingkasan(); });
+    $('#kasLebihLama').addEventListener('click', () => { halaman++; renderRingkasan(); });
+  };
 
   $('#view').innerHTML = `
     <div class="bar" style="justify-content:space-between;align-items:center"><h2 style="margin:0">Kas</h2><button class="btn" id="btnKasNew" type="button">+ Tambah</button></div>
     <div class="stats">
-      <div class="stat"><div class="v">${rp(saldo)}</div><div class="l">Saldo kas saat ini</div></div>
-      <div class="stat"><div class="v">${rp(totalMasuk)}</div><div class="l">Total masuk</div></div>
-      <div class="stat"><div class="v">${rp(Math.abs(totalKeluar))}</div><div class="l">Total keluar</div></div>
-      <div class="stat"><div class="v">${KAS_ROWS.length}</div><div class="l">Jumlah transaksi</div></div>
+      <div class="stat"><div class="v">${rp(saldo)}</div><div class="l">Saldo kas saat ini (buku kas)</div></div>
+      <div class="stat"><div class="v">${rp(totalMasuk)}</div><div class="l">Total pemasukan tercatat</div></div>
+      <div class="stat"><div class="v">${rp(Math.abs(totalKeluar))}</div><div class="l">Total pengeluaran</div></div>
+      <div class="stat"><div class="v">${bulan.length}</div><div class="l">Bulan dengan aktivitas</div></div>
     </div>
     <div class="card" style="margin-bottom:14px">
       <h2>Link kas untuk anggota</h2>
@@ -67,20 +142,16 @@ VIEWS.kas = async function () {
         ${kasLink ? `<button class="btn ghost sm" type="button" data-copy="${esc(kasLink)}">Salin link</button><a class="btn ghost sm" href="${esc(kasLink)}" target="_blank" rel="noopener" style="text-decoration:none">Buka</a>` : '<span class="small">Alamat situs belum diisi di Pengaturan (site_url)</span>'}
         <button class="btn ghost sm" type="button" id="btnKasRotate">Ganti token</button>
       </div>
-      <div class="help" style="margin-top:8px">Satu link sama untuk semua anggota &mdash; semua orang melihat pembukuan yang sama persis. Ganti token akan langsung mematikan link lama.</div>
+      <div class="help" style="margin-top:8px">Satu link sama untuk semua anggota — semua orang melihat pembukuan yang sama. Ganti token akan mematikan link lama.</div>
     </div>
-    <div class="card"><div class="tablewrap"><table>
-      <thead><tr><th>Tanggal</th><th>Jenis</th><th>Keterangan</th><th class="num">Pemasukan</th><th class="num">Pengeluaran</th><th class="num">Saldo</th></tr></thead>
-      <tbody>${KAS_ROWS.map((r) => `<tr>
-        <td class="small">${esc(tglPendek(r.tanggal))}</td>
-        <td>${esc(KAS_JENIS[r.jenis] || r.jenis)}${r.driver_slug ? `<div class="small">${esc(driverName(r.driver_slug))}</div>` : ''}</td>
-        <td>${esc(r.keterangan || '-')}</td>
-        <td class="num" style="color:#166534">${r.jumlah > 0 ? rp(r.jumlah) : '—'}</td>
-        <td class="num" style="color:var(--danger)">${r.jumlah < 0 ? rp(Math.abs(r.jumlah)) : '—'}</td>
-        <td class="num">${rp(r.saldoSaat)}</td>
-      </tr>`).join('') || `<tr><td colspan="6" class="empty">Belum ada transaksi.</td></tr>`}</tbody>
-    </table></div></div>`;
-
+    <div class="card"><h2>Ringkasan kas per bulan</h2>
+      <div class="help" style="margin-bottom:10px">Pilih rentang bulan yang ingin dilihat. Kosongkan salah satu atau kedua tanggal untuk rentang terbuka. Saldo akhir tetap merupakan saldo kumulatif buku kas.</div>
+      <div class="row2" style="margin-bottom:12px"><label>Dari bulan<input id="kasDari" type="month"></label><label>Sampai bulan<input id="kasSampai" type="month"></label><button class="btn ghost sm" type="button" id="kasResetRentang">Tampilkan semua</button></div>
+      <div id="kasRingkasan"><div class="empty">Memuat…</div></div></div>`;
+  $('#kasDari').addEventListener('change', () => { halaman = 0; if ($('#kasSampai').value && $('#kasDari').value > $('#kasSampai').value) $('#kasSampai').value = $('#kasDari').value; renderRingkasan(); });
+  $('#kasSampai').addEventListener('change', () => { halaman = 0; if ($('#kasDari').value && $('#kasSampai').value < $('#kasDari').value) $('#kasDari').value = $('#kasSampai').value; renderRingkasan(); });
+  $('#kasResetRentang').addEventListener('click', () => { $('#kasDari').value = ''; $('#kasSampai').value = ''; halaman = 0; renderRingkasan(); });
+  renderRingkasan();
   $('#btnKasNew').addEventListener('click', openKasForm);
   $('#btnKasRotate').addEventListener('click', async () => {
     if (!confirm('Ganti token link kas? Link lama akan langsung berhenti berfungsi, jadi anggota perlu link barunya.')) return;
