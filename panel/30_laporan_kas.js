@@ -41,7 +41,7 @@ async function loadLaporan() {
 }
 
 /* ---------- KAS ---------- */
-const KAS_JENIS = { setoran_driver: 'Iuran kas', komisi_admin: 'Komisi admin (otomatis)', pengeluaran: 'Pengeluaran', lainnya: 'Pemasukan lain' };
+const KAS_JENIS = { setoran_driver: 'Iuran kas', komisi_admin: 'Komisi admin (otomatis)', pengeluaran: 'Pengeluaran', lainnya: 'Pemasukan lain', angsuran_pinjaman: 'Angsuran pinjaman' };
 let KAS_ROWS = [];
 VIEWS.kas = async function () {
   const [kr, ir, br] = await Promise.all([
