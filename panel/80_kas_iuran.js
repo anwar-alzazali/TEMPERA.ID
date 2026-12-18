@@ -80,6 +80,7 @@ VIEWS.kas = async function () {
   const statistik = v.querySelector(':scope > .stats');
   const kartuLink = kartuAsli.find((x) => (x.querySelector('h2')?.textContent || '').includes('Link kas'));
   const kartuLaporan = kartuAsli.find((x) => (x.querySelector('h2')?.textContent || '').includes('Ringkasan kas per bulan'));
+  const kartuRekapBulanan = box.children[0], kartuTarifKas = box.children[1], kartuIuranKhusus = box.children[2];
   const pBulanan = document.createElement('section'); pBulanan.dataset.kasPanel = 'bulanan';
   const pKhusus = document.createElement('section'); pKhusus.dataset.kasPanel = 'khusus'; pKhusus.hidden = true;
   const pLaporan = document.createElement('section'); pLaporan.dataset.kasPanel = 'laporan'; pLaporan.hidden = true;
@@ -87,9 +88,9 @@ VIEWS.kas = async function () {
   [['bulanan','Kas Bulanan'],['khusus','Iuran Khusus'],['laporan','Laporan']].forEach(([key,label],i) => { const b=document.createElement('button'); b.type='button'; b.dataset.kasTab=key; b.textContent=label; if(!i)b.className='on'; navKas.append(b); });
   const styleKas = document.createElement('style'); styleKas.textContent = '.kas-subtabs{display:flex;gap:5px;padding:5px;background:var(--soft,#f1f5f9);border:1px solid var(--line);border-radius:12px;margin:12px 0;position:sticky;top:0;z-index:5}.kas-subtabs button{flex:1;min-width:0;border:0;border-radius:8px;padding:9px 4px;background:transparent;color:var(--muted);font:600 13px system-ui}.kas-subtabs button.on{background:var(--card,#fff);color:var(--ink);box-shadow:0 1px 3px #0002}.kas-subtabs~section[hidden]{display:none!important}';
   if (!document.getElementById('kasSubtabStyle')) { styleKas.id='kasSubtabStyle'; document.head.append(styleKas); }
-  if (box.children[0]) pBulanan.append(box.children[0]);
-  if (box.children[1]) pBulanan.append(box.children[1]);
-  if (box.children[2]) pKhusus.append(box.children[2]);
+  if (kartuRekapBulanan) pBulanan.append(kartuRekapBulanan);
+  if (kartuTarifKas) pBulanan.append(kartuTarifKas);
+  if (kartuIuranKhusus) pKhusus.append(kartuIuranKhusus);
   if (statistik) pLaporan.append(statistik);
   if (kartuLink) pLaporan.append(kartuLink);
   if (kartuLaporan) pLaporan.append(kartuLaporan);
