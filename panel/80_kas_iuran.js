@@ -41,15 +41,11 @@ async function dataRekap() {
 function htmlRekap(d, jumlahBulan) {
   const kol = jumlahBulan ? d.semua.slice(-jumlahBulan) : d.semua;
   const rows = [...d.per].sort((a, b) => b.tunggakan - a.tunggakan || String(a.kode).localeCompare(String(b.kode)));
-  const st = (v) => (!v || !(v.tagihan > 0) ? '-' : v.terbayar >= v.tagihan ? 'lunas' : v.terbayar > 0 ? 'sebagian' : 'belum');   // tagihan 0 = tidak ditagih, bukan lunas
+  const st = (v) => (!v || !(v.tagihan > 0) ? '-' : v.terbayar >= v.tagihan ? 'lunas' : v.terbayar > 0 ? 'sebagian' : 'belum');
   const adaTarif = d.per.some((a) => Object.values(a.bulan).some((v) => v.tagihan > 0));
-  return `${adaTarif ? '' : '<div class="help" style="margin:0 0 10px;padding:8px 10px;background:#fef3c7;border-radius:8px;color:#92400e">Tarif iuran kas belum diatur (Rp0), jadi belum ada tagihan dan semua bulan tampil "–". Isi di kartu <b>Tarif iuran kas</b> di bawah.</div>'}<div class="tablewrap"><table data-grid style="min-width:${260 + kol.length * 56}px"><thead><tr><th>Anggota</th>${kol.map((b) => `<th class="num">${esc(blnP(b))}</th>`).join('')}<th class="num">Tunggakan</th></tr></thead><tbody>
-    ${rows.map((a) => `<tr><td>${esc(a.nama)} <span class="small">${esc(a.kode || '')}${a.dimuka ? ` · di muka ${a.dimuka} bln` : ''}</span></td>${kol.map((b) => `<td class="num">${IKN[st(a.bulan[b])]}</td>`).join('')}
-      <td class="num ${a.tunggakan > 0 ? 'hutang' : ''}" style="${a.tunggakan > 0 ? 'color:var(--danger,#b91c1c);font-weight:700' : ''}">${a.tunggakan > 0 ? rp(a.tunggakan) : '–'}</td></tr>`).join('') || '<tr><td colspan="99" class="empty">Belum ada anggota yang ditagih.</td></tr>'}
-    <tr><td><b>Total tunggakan</b></td>${kol.map(() => '<td></td>').join('')}<td class="num"><b>${rp(rows.reduce((s, a) => s + a.tunggakan, 0))}</b></td></tr>
-  </tbody></table></div>`;
+  const isi = rows.map((a) => `<article class="kas-member"><div class="kas-member-head"><b>${esc(a.nama)}</b><span class="small">${esc(a.kode || '')}${a.dimuka ? ` · di muka ${a.dimuka} bln` : ''}</span><strong class="${a.tunggakan > 0 ? 'hutang' : ''}">${a.tunggakan > 0 ? rp(a.tunggakan) : 'Lunas'}</strong></div><div class="kas-month-grid">${kol.map((b) => `<div class="kas-month"><span>${esc(blnP(b))}</span><b>${IKN[st(a.bulan[b])]}</b></div>`).join('')}</div></article>`).join('') || '<div class="empty">Belum ada anggota yang ditagih.</div>';
+  return `${adaTarif ? '' : '<div class="help" style="margin:0 0 10px;padding:8px 10px;background:#fef3c7;border-radius:8px;color:#92400e">Tarif iuran kas belum diatur (Rp0), jadi belum ada tagihan dan semua bulan tampil "–". Isi di kartu <b>Tarif iuran kas</b> di bawah.</div>'}<div class="kas-member-list">${isi}</div><div class="kas-member-total"><b>Total tunggakan</b><strong>${rp(rows.reduce((s, a) => s + a.tunggakan, 0))}</strong></div>`;
 }
-
 const _kasAsli = VIEWS.kas;
 VIEWS.kas = async function () {
   await _kasAsli();
@@ -75,6 +71,29 @@ VIEWS.kas = async function () {
       <div class="help">Semua anggota aktif (kecuali bebas iuran) otomatis menjadi peserta. Nominal per orang bisa diubah di "Kelola". Uang iuran khusus terpisah dari saldo kas.</div>
       <div id="ikList" style="margin-top:12px"><div class="empty">Memuat…</div></div></div>`;
   v.appendChild(box);
+  // Tab bertingkat: konten berpindah panel, bukan ditumpuk dalam satu halaman.
+  const kartuAsli = Array.from(v.querySelectorAll(':scope > .card'));
+  const statistik = v.querySelector(':scope > .stats');
+  const kartuLink = kartuAsli.find((x) => (x.querySelector('h2')?.textContent || '').includes('Link kas'));
+  const kartuLaporan = kartuAsli.find((x) => (x.querySelector('h2')?.textContent || '').includes('Ringkasan kas per bulan'));
+  const kartuRekapBulanan = box.children[0], kartuTarifKas = box.children[1], kartuIuranKhusus = box.children[2];
+  const pBulanan = document.createElement('section'); pBulanan.dataset.kasPanel = 'bulanan';
+  const pKhusus = document.createElement('section'); pKhusus.dataset.kasPanel = 'khusus'; pKhusus.hidden = true;
+  const pLaporan = document.createElement('section'); pLaporan.dataset.kasPanel = 'laporan'; pLaporan.hidden = true;
+  const navKas = document.createElement('div'); navKas.className = 'kas-subtabs';
+  [['bulanan','Kas Bulanan'],['khusus','Iuran Khusus'],['laporan','Laporan']].forEach(([key,label],i) => { const b=document.createElement('button'); b.type='button'; b.dataset.kasTab=key; b.textContent=label; if(!i)b.className='on'; navKas.append(b); });
+  const styleKas = document.createElement('style'); styleKas.textContent = '.kas-member-list{display:grid;gap:8px}.kas-member{border:1px solid var(--line);border-radius:10px;padding:9px;min-width:0}.kas-member-head{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 8px;align-items:center}.kas-member-head>b{overflow-wrap:anywhere}.kas-member-head .small{grid-column:1;min-width:0;overflow-wrap:anywhere}.kas-member-head strong{grid-column:2;grid-row:1/3;text-align:right;white-space:nowrap}.kas-month-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(54px,1fr));gap:5px;margin-top:8px}.kas-month{background:var(--soft,#f8fafc);border-radius:7px;padding:5px 3px;text-align:center;min-width:0}.kas-month span{display:block;font-size:10px;color:var(--muted);overflow-wrap:anywhere}.kas-month b{font-size:12px}.kas-member-total{display:flex;justify-content:space-between;gap:8px;padding:10px 2px;border-top:1px solid var(--line);margin-top:8px}.kas-subtabs{position:static}';
+  styleKas.textContent += '.kas-subtabs{display:flex;gap:5px;padding:5px;background:var(--soft,#f1f5f9);border:1px solid var(--line);border-radius:12px;margin:12px 0}.kas-subtabs button{flex:1;min-width:0;border:0;border-radius:8px;padding:9px 4px;background:transparent;color:var(--muted);font:600 13px system-ui}.kas-subtabs button.on{background:var(--card,#fff);color:var(--ink);box-shadow:0 1px 3px #0002}.kas-subtabs~section[hidden]{display:none!important}@media(max-width:600px){#view .tablewrap{overflow:visible!important}#view .tablewrap table{min-width:0!important;width:100%!important;table-layout:fixed}#view .tablewrap th,#view .tablewrap td{white-space:normal!important;overflow-wrap:anywhere;padding:5px 3px!important;font-size:11px}}';
+  if (!document.getElementById('kasSubtabStyle')) { styleKas.id='kasSubtabStyle'; document.head.append(styleKas); }
+  if (kartuRekapBulanan) pBulanan.append(kartuRekapBulanan);
+  if (kartuTarifKas) pBulanan.append(kartuTarifKas);
+  if (kartuIuranKhusus) pKhusus.append(kartuIuranKhusus);
+  if (statistik) pLaporan.append(statistik);
+  if (kartuLink) pLaporan.append(kartuLink);
+  if (kartuLaporan) pLaporan.append(kartuLaporan);
+  box.replaceChildren(pBulanan,pKhusus,pLaporan);
+  v.insertBefore(navKas,box);
+  navKas.addEventListener('click',(e)=>{ const b=e.target.closest('[data-kas-tab]'); if(!b)return; navKas.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b)); box.querySelectorAll('[data-kas-panel]').forEach(x=>{x.hidden=x.dataset.kasPanel!==b.dataset.kasTab;}); });
   let REKAP = null;
   const gambarRekap = () => { $('#rkIsi').innerHTML = REKAP ? htmlRekap(REKAP, +$('#rkPer').value) : ''; };
   try { REKAP = await dataRekap(); gambarRekap(); } catch (e) { $('#rkIsi').innerHTML = `<div class="empty">Gagal memuat: ${esc(e.message)}</div>`; }
