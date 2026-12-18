@@ -56,6 +56,12 @@ a.back{display:block;text-align:center;color:var(--accent);font-weight:700;text-
   <div class="card center" id="vMuat"><span class="muted">Memuat…</span></div>
   <div class="card center" id="vGalat" hidden><b>Link tidak valid.</b><div class="muted" id="gTeks" style="margin-top:6px">Buka lewat dashboard mitra, atau minta link baru ke admin.</div></div>
 
+  <section class="card" id="cPinjaman" hidden>
+    <h2>Cicilan pinjaman kas</h2>
+    <div id="pStatus" class="status hutang"></div>
+    <div class="lain"><input id="pJumlah" type="number" inputmode="numeric" min="1000" step="1000" placeholder="Jumlah cicilan (Rp)"></div>
+  </section>
+
   <section class="card" id="cKas" hidden>
     <h2>Iuran kas bulanan</h2>
     <div id="kStatus" class="status"></div>
@@ -100,6 +106,7 @@ function pilih(p){
   PILIH=p;
   document.querySelectorAll('.opt').forEach(o=>o.classList.toggle('on',o.dataset.key===(p&&p.key)));
   if(p&&p.key!=='lain') $('#kLain').value='';
+  if(p&&p.key!=='pinjaman') $('#pJumlah').value='';
   const b=INFO?INFO.biaya_layanan:0;
   $('#ringkas').innerHTML=p&&p.jumlah>0
     ?`<div class="row"><span>${esc(p.label)}</span><span>${rp(p.jumlah)}</span></div>${b>0?`<div class="row"><span>Biaya layanan</span><span>${rp(b)}</span></div>`:''}<div class="row tot"><span>Total</span><span>${rp(p.jumlah+b)}</span></div>`
@@ -110,6 +117,15 @@ function gambar(){
   const d=INFO;
   $('#greet').textContent=`Halo, ${d.driver_name||'Mitra'}`;
   $('#cBayar').hidden=false;
+  if(d.mode==='pinjaman'){
+    $('#cKas').hidden=true; $('#cKhusus').hidden=true; $('#cPinjaman').hidden=false;
+    $('#pStatus').textContent=`Sisa pinjaman ${rp(d.sisa)} dari ${rp(d.nominal)}. Sudah dicicil ${rp(d.dibayar)}.`;
+    $('#pJumlah').value=d.sisa;
+    pilih({key:'pinjaman',tujuan:'pinjaman',pinjaman_id:d.pinjaman_id,jumlah:d.sisa,label:'Cicilan pinjaman'});
+    $('#pJumlah').addEventListener('input',()=>{const n=Math.round(Number($('#pJumlah').value));pilih(n>0?{key:'pinjaman',tujuan:'pinjaman',pinjaman_id:d.pinjaman_id,jumlah:n,label:'Cicilan pinjaman'}:null);});
+    return;
+  }
+  $('#cPinjaman').hidden=true;
   if(d.bebas_iuran){ $('#cKas').hidden=false; $('#kStatus').className='status lunas'; $('#kStatus').textContent='Kamu dibebaskan dari iuran kas bulanan.'; $('#kOpts').innerHTML=''; $('.lain').hidden=true; }
   else{
     $('#cKas').hidden=false;
@@ -144,7 +160,7 @@ $('#btnBayar').addEventListener('click',async()=>{
   if(!PILIH) return;
   if(typeof snap==='undefined'){ pesan('err','Modul pembayaran belum termuat. Periksa internet lalu muat ulang.'); return; }
   const b=$('#btnBayar'); b.disabled=true; const lama=b.textContent; b.textContent='Menyiapkan…'; pesan('','');
-  const d=await fn('create-kas-payment',{t:T,tujuan:PILIH.tujuan,jumlah:PILIH.jumlah,iuran_id:PILIH.iuran_id});
+  const d=await fn('create-kas-payment',{t:T,tujuan:PILIH.tujuan,jumlah:PILIH.jumlah,iuran_id:PILIH.iuran_id,pinjaman_id:PILIH.pinjaman_id});
   b.disabled=false; b.textContent=lama;
   if(!d.ok){ pesan('err',d.error||'Gagal membuat transaksi.'); return; }
   snap.pay(d.snap_token,{
@@ -155,7 +171,7 @@ $('#btnBayar').addEventListener('click',async()=>{
 });
 async function muat(){
   if(!/^[a-f0-9]{32}$/.test(T)){ $('#vMuat').hidden=true; $('#vGalat').hidden=false; return; }
-  const d=await fn('create-kas-payment',{aksi:'info',t:T});
+  const d=await fn('create-kas-payment',{aksi:'info',t:T,pinjaman_id:Q.get('pinjaman')||''});
   $('#vMuat').hidden=true;
   if(!d.ok){ $('#vGalat').hidden=false; if(d.error) $('#gTeks').textContent=d.error; return; }
   INFO=d; gambar();
