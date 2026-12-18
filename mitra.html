@@ -472,6 +472,35 @@ function gambarKas(k, iu){
       <td style="color:var(--danger);font-weight:800">${x.jumlah<0?rp(Math.abs(x.jumlah)):'—'}</td>
       <td>${rp(x.saldo)}</td>
     </tr>`).join('')}</tbody></table></div></div>`:'<div class="card empty">Belum ada transaksi kas.</div>');
+  // Pecah menu Kas menjadi tiga tab bertingkat.
+  const rootKas = $('#tKas');
+  const isiKas = Array.from(rootKas.children);
+  const jumlahKhusus = (iu && iu.khusus || []).length;
+  const pBulanan = document.createElement('section');
+  const pKhusus = document.createElement('section'); pKhusus.hidden = true;
+  const pLaporan = document.createElement('section'); pLaporan.hidden = true;
+  if (isiKas[0]) pBulanan.append(isiKas[0]);
+  for (let i=0;i<jumlahKhusus;i++) if (isiKas[i+1]) pKhusus.append(isiKas[i+1]);
+  const transaksiBulan = new Map();
+  transaksiTampil.forEach((x)=>{
+    const b=String(x.tanggal||'').slice(0,7); if(!/^\\d{4}-\\d{2}$/.test(b))return;
+    if(!transaksiBulan.has(b))transaksiBulan.set(b,{kas:0,lain:0,keluar:0,rincian:{},saldo:0});
+    const m=transaksiBulan.get(b),n=Number(x.jumlah)||0;
+    if(n>0&&x.jenis==='setoran_driver')m.kas+=n; else if(n>0)m.lain+=n;
+    else if(n<0){const ket=(x.keterangan||'Pengeluaran lain').trim();m.keluar+=Math.abs(n);m.rincian[ket]=(m.rincian[ket]||0)+Math.abs(n);}
+    if(Number.isFinite(Number(x.saldo)))m.saldo=Number(x.saldo);
+  });
+  const barisBulan=Array.from(transaksiBulan.entries()).sort((a,b)=>b[0].localeCompare(a[0])).map(([b,m])=>{
+    const rincian=Object.entries(m.rincian).sort((a,b)=>b[1]-a[1]).map(([ket,n])=>'<div class="note">'+esc(ket)+' · '+rp(n)+'</div>').join('')||'–';
+    return '<tr><td>'+esc(blnPanjang(b))+'</td><td>'+rp(m.kas)+'</td><td>'+rp(m.lain)+'</td><td>'+rincian+'</td><td>'+rp(m.keluar)+'</td><td><b>'+rp(m.saldo)+'</b></td></tr>';
+  }).join('');
+  pLaporan.innerHTML='<div class="stats" style="margin-bottom:10px"><div class="stat"><div class="v">'+rp(k.saldo)+'</div><div class="l">Saldo kas</div></div><div class="stat"><div class="v">'+rp(k.setoranku)+'</div><div class="l">Total setoranmu</div></div><div class="stat"><div class="v">'+rp(k.masuk)+'</div><div class="l">Total masuk</div></div><div class="stat"><div class="v">'+rp(k.keluar)+'</div><div class="l">Total keluar</div></div></div>'+
+    '<div class="card"><h2>Ringkasan kas per bulan</h2><div class="rekap"><table style="width:100%;min-width:0;table-layout:fixed;font-size:12px"><thead><tr><th>Bulan</th><th>Setoran</th><th>Masuk lain</th><th>Rincian keluar</th><th>Keluar</th><th>Saldo akhir</th></tr></thead><tbody>'+(barisBulan||'<tr><td colspan="6" class="empty">Belum ada aktivitas kas.</td></tr>')+'</tbody></table></div><div class="note" style="margin-top:8px">Iuran khusus terpisah dari saldo kas sampai dibukukan sebagai transaksi.</div></div>';
+  const navKas=document.createElement('nav'); navKas.className='kas-mitra-tabs'; navKas.setAttribute('aria-label','Bagian kas');
+  [['bulanan','Kas Bulanan'],['khusus','Iuran Khusus'],['laporan','Laporan']].forEach(([key,label],i)=>{const b=document.createElement('button');b.type='button';b.dataset.kasMitra=key;b.textContent=label;if(!i)b.className='on';navKas.append(b);});
+  rootKas.replaceChildren(navKas,pBulanan,pKhusus,pLaporan);
+  if(!document.getElementById('kasMitraTabStyle')){const st=document.createElement('style');st.id='kasMitraTabStyle';st.textContent='.kas-mitra-tabs{display:flex;gap:5px;padding:5px;background:var(--line);border-radius:12px;margin:0 0 12px;position:sticky;top:0;z-index:4}.kas-mitra-tabs button{flex:1;min-width:0;border:0;border-radius:8px;padding:9px 4px;background:transparent;color:var(--muted);font:700 12px system-ui}.kas-mitra-tabs button.on{background:var(--card);color:var(--ink);box-shadow:0 1px 3px #0002}.kas-mitra-tabs~section[hidden]{display:none!important}';document.head.append(st);}
+  navKas.addEventListener('click',(e)=>{const b=e.target.closest('[data-kas-mitra]');if(!b)return;navKas.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));rootKas.querySelectorAll('section').forEach(x=>{x.hidden=x!==({bulanan:pBulanan,khusus:pKhusus,laporan:pLaporan}[b.dataset.kasMitra]);});});
   if(iu){
     const kolomCetak=kolomIuranTampil(iu);
     const periodeCetak=kolomCetak.length?`Periode ${blnPanjang(kolomCetak[0].bulan)} – ${blnPanjang(kolomCetak[kolomCetak.length-1].bulan)}`:'Periode mulai November 2026';
