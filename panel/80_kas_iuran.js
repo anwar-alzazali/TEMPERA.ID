@@ -230,3 +230,98 @@ document.addEventListener('click', (e) => {
   const h = e.target.closest('[data-tr-hapus]'); if (h) { if (!confirm('Hapus tarif ini?')) return;
     sb.from('iuran_tarif').delete().eq('berlaku_mulai', h.dataset.trHapus).then((r) => { if (r.error) toast(r.error.message, true); else { toast('Tarif dihapus'); nav('kas'); } }); }
 });
+
+
+/* ---------- PINJAMAN KAS ANGGOTA: TANPA BUNGA ---------- */
+let KAS_PINJAMAN = [];
+let KAS_CICILAN = [];
+async function muatPinjamanKas() {
+  const [p, c] = await Promise.all([
+    sb.from('kas_pinjaman').select('*').order('tanggal', { ascending: false }).order('created_at', { ascending: false }),
+    sb.from('kas_pinjaman_cicilan').select('*').order('tanggal', { ascending: true }).order('created_at', { ascending: true })
+  ]);
+  if (p.error || c.error) throw new Error((p.error || c.error).message);
+  KAS_PINJAMAN = p.data || [];
+  KAS_CICILAN = c.data || [];
+  return KAS_PINJAMAN.map((x) => {
+    const cicilan = KAS_CICILAN.filter((y) => y.pinjaman_id === x.id);
+    const dibayar = cicilan.reduce((s, y) => s + Number(y.jumlah || 0), 0);
+    return { ...x, nama: driverName(x.driver_slug), cicilan, dibayar, sisa: Math.max(0, Number(x.jumlah) - dibayar) };
+  });
+}
+function teksRekapKasGabungan(rekap, pinjaman) {
+  const bulanIni = new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 7);
+  const namaBulan = blnL(bulanIni);
+  const lunas = rekap.per.filter((x) => x.tunggakan <= 0).sort((a,b) => String(a.nama).localeCompare(String(b.nama)));
+  const belum = rekap.per.filter((x) => x.tunggakan > 0).sort((a,b) => b.tunggakan-a.tunggakan || String(a.nama).localeCompare(String(b.nama)));
+  const baris = [`📊 REKAP KAS TEMPERA — ${namaBulan}`, '', `✅ Sudah lunas (${lunas.length})`];
+  lunas.forEach((x) => baris.push(`• ✅ ${x.nama}`));
+  baris.push('', `⏳ Belum lunas (${belum.length})`);
+  belum.forEach((x) => {
+    baris.push(`• ❌ ${x.nama}`);
+    Object.keys(x.bulan).sort().filter((b) => b <= bulanIni).forEach((b) => {
+      const v=x.bulan[b], sisa=Math.max(0,Number(v.tagihan||0)-Number(v.terbayar||0));
+      if(sisa>0) baris.push(`  • ${blnL(b)}: ${rp(sisa)}`);
+    });
+    baris.push(`  Total tunggakan: ${rp(x.tunggakan)}`);
+  });
+  const aktif = pinjaman.filter((x) => x.sisa > 0).sort((a,b) => a.nama.localeCompare(b.nama));
+  baris.push('', `💳 REKAP PINJAMAN KAS (${aktif.length} anggota)`);
+  if (!aktif.length) baris.push('Tidak ada pinjaman yang masih berjalan.');
+  aktif.forEach((x) => {
+    baris.push(`• ${x.nama}`, `  Pinjaman: ${rp(x.jumlah)}`, `  Sudah dicicil: ${rp(x.dibayar)}`, `  Sisa utang: ${rp(x.sisa)}`);
+  });
+  baris.push(`Total sisa pinjaman: ${rp(aktif.reduce((s,x)=>s+x.sisa,0))}`);
+  return baris.join('\\n');
+}
+const _kasDenganPinjaman = VIEWS.kas;
+VIEWS.kas = async function () {
+  await _kasDenganPinjaman();
+  const nav = $('.kas-subtabs');
+  const box = nav && nav.nextElementSibling;
+  if (!nav || !box) return;
+  const panel = document.createElement('section');
+  panel.dataset.kasPanel = 'pinjaman';
+  panel.hidden = true;
+  panel.innerHTML = `
+    <div class="card" style="border:1px solid #a5f3fc;border-radius:12px;box-shadow:0 2px 8px rgba(8,145,178,.06)">
+      <div class="bar" style="justify-content:space-between;align-items:center"><div><h2 style="margin:0">Pinjaman anggota</h2><div class="small">Tanpa bunga · cicilan fleksibel</div></div><button class="btn sm" id="kpTambah" type="button">+ Pinjaman</button></div>
+      <div id="kpStat" class="stats" style="margin-top:12px"></div>
+      <div id="kpIsi"><div class="empty">Memuat data pinjaman…</div></div>
+      <div class="help" style="margin-top:10px">Pencairan otomatis dicatat sebagai pengeluaran kas. Setiap cicilan otomatis menjadi pemasukan kas. Riwayat transaksi tidak dihapus.</div>
+      <div class="mbtns" style="justify-content:flex-start;margin-top:12px"><button class="btn ghost sm" id="kpSalinRekap" type="button">Salin rekap kas + pinjaman untuk WhatsApp</button></div>
+    </div>`;
+  box.append(panel);
+  const tab=document.createElement('button'); tab.type='button'; tab.dataset.kasTab='pinjaman'; tab.textContent='Pinjaman'; nav.append(tab);
+  const tabs=[...nav.querySelectorAll('[data-kas-tab]')];
+  const pindah=(key)=>{tabs.forEach(b=>b.classList.toggle('on',b.dataset.kasTab===key));box.querySelectorAll('[data-kas-panel]').forEach(s=>{s.hidden=s.dataset.kasPanel!==key;});};
+  nav.addEventListener('click',(e)=>{const b=e.target.closest('[data-kas-tab="pinjaman"]');if(b)pindah('pinjaman');});
+  const gambar=async()=>{
+    $('#kpIsi').innerHTML='<div class="empty">Memuat…</div>';
+    try {
+      const rows=await muatPinjamanKas();
+      const total=rows.reduce((s,x)=>s+Number(x.jumlah),0), dibayar=rows.reduce((s,x)=>s+x.dibayar,0), sisa=rows.reduce((s,x)=>s+x.sisa,0);
+      $('#kpStat').innerHTML=`<div class="stat"><div class="v">${rp(total)}</div><div class="l">Total pinjaman</div></div><div class="stat"><div class="v">${rp(dibayar)}</div><div class="l">Sudah dicicil</div></div><div class="stat"><div class="v">${rp(sisa)}</div><div class="l">Sisa utang</div></div>`;
+      $('#kpIsi').innerHTML=rows.length?rows.map((x,i)=>`<article class="kas-member" style="margin-top:9px"><div class="kas-member-head"><b>${esc(x.nama)}</b><strong class="${x.sisa>0?'hutang':''}">${x.sisa>0?rp(x.sisa):'Lunas'}</strong><span class="small">Pinjaman ${rp(x.jumlah)} · ${esc(tglPendek(x.tanggal))}</span></div><div class="small" style="margin-top:5px">Sudah dibayar ${rp(x.dibayar)} · ${x.cicilan.length} kali cicilan</div>${x.cicilan.length?`<div class="small" style="margin-top:4px">${x.cicilan.map(y=>`${esc(tglPendek(y.tanggal))}: ${rp(y.jumlah)}`).join(' · ')}</div>`:''}<div class="mbtns" style="justify-content:flex-start;margin-top:8px">${x.sisa>0?`<button class="btn sm" type="button" data-kp-cicil="${i}">Catat cicilan</button>`:''}</div></article>`).join(''):'<div class="empty">Belum ada pinjaman anggota.</div>';
+      window.KAS_PINJAMAN_TAMPIL=rows;
+    } catch(e) { $('#kpIsi').innerHTML=`<div class="empty">Gagal memuat pinjaman: ${esc(e.message)}</div>`; }
+  };
+  $('#kpTambah').addEventListener('click',()=>{
+    const opsi=S.drivers.filter(d=>d.is_active!==false).map(d=>`<option value="${esc(d.slug)}">${esc(d.name)}</option>`).join('');
+    openModal(`<h2>Catat pinjaman kas</h2><div class="fgrid"><div class="full"><label>Nama anggota<select id="kpAnggota">${opsi}</select></label></div><div><label>Jumlah pinjaman (Rp)<input id="kpJumlah" type="number" min="1" step="1000"></label></div><div><label>Tanggal pencairan<input id="kpTanggal" type="date" value="${new Date().toISOString().slice(0,10)}"></label></div><div class="full"><label>Keterangan<input id="kpKet" maxlength="250"></label></div></div><div class="mbtns"><button class="btn ghost" id="kpBatal" type="button">Batal</button><button class="btn" id="kpSimpan" type="button">Simpan pinjaman</button></div>`);
+    $('#kpBatal').onclick=closeModal;
+    $('#kpSimpan').onclick=async()=>{const jumlah=Number($('#kpJumlah').value);if(!$('#kpAnggota').value||!(jumlah>0)){toast('Pilih anggota dan isi jumlah pinjaman',true);return;}const b=$('#kpSimpan');b.disabled=true;const r=await sb.rpc('admin_buat_pinjaman',{p_driver_slug:$('#kpAnggota').value,p_jumlah:jumlah,p_tanggal:$('#kpTanggal').value||null,p_keterangan:$('#kpKet').value.trim()||null});b.disabled=false;if(r.error){toast(r.error.message,true);return;}toast('Pinjaman dicatat dan kas diperbarui');closeModal();gambar();};
+  });
+  $('#kpIsi').addEventListener('click',async(e)=>{
+    const b=e.target.closest('[data-kp-cicil]');if(!b)return;
+    const x=window.KAS_PINJAMAN_TAMPIL?.[Number(b.dataset.kpCicil)];if(!x)return;
+    openModal(`<h2>Cicilan — ${esc(x.nama)}</h2><div class="help">Sisa utang: <b>${rp(x.sisa)}</b></div><div class="fgrid"><div><label>Jumlah cicilan (Rp)<input id="kpBayar" type="number" min="1" max="${x.sisa}" step="1000" placeholder="${x.sisa}"></label></div><div><label>Tanggal bayar<input id="kpTglBayar" type="date" value="${new Date().toISOString().slice(0,10)}"></label></div><div class="full"><label>Keterangan<input id="kpKetBayar" maxlength="250"></label></div></div><div class="mbtns"><button class="btn ghost" id="kpBatalBayar" type="button">Batal</button><button class="btn" id="kpSimpanBayar" type="button">Catat cicilan</button></div>`);
+    $('#kpBatalBayar').onclick=closeModal;
+    $('#kpSimpanBayar').onclick=async()=>{const jumlah=Number($('#kpBayar').value);if(!(jumlah>0)||jumlah>x.sisa){toast('Cicilan harus lebih dari nol dan tidak melebihi sisa utang',true);return;}const z=$('#kpSimpanBayar');z.disabled=true;const r=await sb.rpc('admin_bayar_pinjaman',{p_pinjaman_id:x.id,p_jumlah:jumlah,p_tanggal:$('#kpTglBayar').value||null,p_keterangan:$('#kpKetBayar').value.trim()||null});z.disabled=false;if(r.error){toast(r.error.message,true);return;}toast('Cicilan dicatat dan kas diperbarui');closeModal();gambar();};
+  });
+  $('#kpSalinRekap').addEventListener('click',async()=>{
+    try {const [rekap,rows]=await Promise.all([dataRekap(),muatPinjamanKas()]);const msg=teksRekapKasGabungan(rekap,rows);await navigator.clipboard.writeText(msg);toast('Rekap kas dan pinjaman tersalin untuk WhatsApp');}
+    catch(e){toast('Gagal membuat rekap: '+e.message,true);}
+  });
+  await gambar();
+};
