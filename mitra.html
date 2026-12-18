@@ -409,10 +409,13 @@ function gambarPeringatan(iu){
   const lain=p.total_tunggakan-(p.ini?p.ini.sisa:0)-(p.lalu?p.lalu.sisa:0);
   if(lain>0) baris.push(`⚠️ Tunggakan bulan-bulan sebelumnya: <b style="display:inline">${rp(lain)}</b>`);
   (p.khusus||[]).forEach(k=>baris.push(`👕 ${esc(k.judul)}: <b style="display:inline">${rp(k.sisa)}</b>${k.batas?` · batas ${esc(tglPendek(k.batas))}`:''}`));
+  const pinjaman=(p.pinjaman||[]).filter(k=>Number(k.sisa)>0);
+  pinjaman.forEach(k=>baris.push(`💳 Sisa pinjaman kas${k.keterangan?` (${esc(k.keterangan)})`:''}: <b style="display:inline">${rp(k.sisa)}</b>`));
   if(!baris.length){ box.innerHTML=''; return; }
   const url=linkBayar(iu, p.total_tunggakan>0?'&bayar=tunggakan':((p.khusus||[])[0]?`&iuran=${encodeURIComponent(p.khusus[0].id)}`:''));
+  const tombolPinjaman=pinjaman.map(k=>{ const u=linkBayar(iu,`&pinjaman=${encodeURIComponent(k.id)}`); return u?`<a class="btn sm" href="${esc(u)}">Bayar cicilan pinjaman</a>`:''; }).join('');
   box.innerHTML=`<div class="alert" role="alert"><b>Ada yang belum dibayar</b>${baris.map(x=>`<div class="ln">${x}</div>`).join('')}
-    ${url?`<div class="acts"><a class="btn sm" href="${esc(url)}">Bayar sekarang</a></div>`:''}</div>`;
+    ${url||tombolPinjaman?`<div class="acts">${url?`<a class="btn sm" href="${esc(url)}">Bayar sekarang</a>`:''}${tombolPinjaman}</div>`:''}</div>`;
 }
 function kolomIuranTampil(iu){
   // Rekap mitra hanya menampilkan periode pencatatan mulai November 2026.
