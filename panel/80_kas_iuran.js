@@ -55,7 +55,7 @@ VIEWS.kas = async function () {
     <div class="card" style="margin-top:14px"><div class="bar" style="justify-content:space-between;align-items:center;margin:0 0 8px"><h2 style="margin:0">Rekap iuran kas</h2>
       <div style="display:flex;gap:8px;flex-wrap:wrap"><select id="rkPer" style="width:auto"><option value="6">6 bulan terakhir</option><option value="12">12 bulan</option><option value="0">Semua</option></select>
       <button class="btn ghost sm" type="button" id="rkCetak">Cetak</button>
-      <button class="btn sm" type="button" id="rkIngat" title="Kirim WA pengingat ke driver yang belum lunas">Kirim pengingat WA</button></div></div>
+      <button class="btn sm" type="button" id="rkIngat" title="Kirim WA pengingat iuran kas atau pinjaman yang belum lunas">Kirim pengingat WA</button></div></div>
       <div id="rkIsi"><div class="empty">Memuat…</div></div>
       <div class="help" style="margin-top:8px">Setoran driver otomatis menutup bulan tertua yang belum lunas. Anggota dihitung sejak bulan bergabung; ubah per anggota di tab Driver (Iuran mulai / Bebas iuran). Mulai hitung & biaya layanan: tab Pengaturan (<b>iuran_mulai</b>, <b>iuran_biaya_layanan</b>).</div></div>
     <div class="card" style="margin-top:14px"><h2>Tarif iuran kas</h2><div id="trIsi"><div class="empty">Memuat…</div></div>
@@ -115,7 +115,7 @@ VIEWS.kas = async function () {
       const siap = (uji.hasil || []).filter((h) => h.akan_dikirim);
       if (!siap.length) { toast('Semua driver sudah lunas, tidak ada yang perlu diingatkan'); return; }
       const daftar = siap.map((h) => `• ${h.nama}: ${rp(h.total)}`).join('\n');
-      if (!confirm(`Kirim WA pengingat kas ke ${siap.length} driver yang belum lunas?\n\n${daftar}\n\n(Maksimal 1 pesan per driver per hari.)`)) return;
+      if (!confirm(`Kirim WA pengingat pembayaran iuran kas atau pinjaman ke ${siap.length} anggota yang masih memiliki kewajiban?\n\n${daftar}\n\n(Maksimal 1 pesan per driver per hari.)`)) return;
       btn.textContent = `Mengirim ke ${siap.length} driver…`;
       const j = await panggil(false);
       if (!j.ok) { toast(j.error || 'Gagal mengirim', true); return; }
