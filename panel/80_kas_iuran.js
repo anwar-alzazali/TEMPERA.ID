@@ -236,17 +236,19 @@ document.addEventListener('click', (e) => {
 let KAS_PINJAMAN = [];
 let KAS_CICILAN = [];
 async function muatPinjamanKas() {
-  const [p, c] = await Promise.all([
+  const [p, c, portal] = await Promise.all([
     sb.from('kas_pinjaman').select('*').order('tanggal', { ascending: false }).order('created_at', { ascending: false }),
-    sb.from('kas_pinjaman_cicilan').select('*').order('tanggal', { ascending: true }).order('created_at', { ascending: true })
+    sb.from('kas_pinjaman_cicilan').select('*').order('tanggal', { ascending: true }).order('created_at', { ascending: true }),
+    sb.from('driver_portal').select('driver_slug,token')
   ]);
-  if (p.error || c.error) throw new Error((p.error || c.error).message);
+  if (p.error || c.error || portal.error) throw new Error((p.error || c.error || portal.error).message);
+  const tokenPerDriver = Object.fromEntries((portal.data || []).map(x => [x.driver_slug, x.token]));
   KAS_PINJAMAN = p.data || [];
   KAS_CICILAN = c.data || [];
   return KAS_PINJAMAN.map((x) => {
     const cicilan = KAS_CICILAN.filter((y) => y.pinjaman_id === x.id);
     const dibayar = cicilan.reduce((s, y) => s + Number(y.jumlah || 0), 0);
-    return { ...x, nama: driverName(x.driver_slug), cicilan, dibayar, sisa: Math.max(0, Number(x.jumlah) - dibayar) };
+    return { ...x, nama: driverName(x.driver_slug), token: tokenPerDriver[x.driver_slug] || '', cicilan, dibayar, sisa: Math.max(0, Number(x.jumlah) - dibayar) };
   });
 }
 function teksRekapKasGabungan(rekap, pinjaman) {
@@ -302,7 +304,7 @@ VIEWS.kas = async function () {
       const rows=await muatPinjamanKas();
       const total=rows.reduce((s,x)=>s+Number(x.jumlah),0), dibayar=rows.reduce((s,x)=>s+x.dibayar,0), sisa=rows.reduce((s,x)=>s+x.sisa,0);
       $('#kpStat').innerHTML=`<div class="stat"><div class="v">${rp(total)}</div><div class="l">Total pinjaman</div></div><div class="stat"><div class="v">${rp(dibayar)}</div><div class="l">Sudah dicicil</div></div><div class="stat"><div class="v">${rp(sisa)}</div><div class="l">Sisa utang</div></div>`;
-      $('#kpIsi').innerHTML=rows.length?rows.map((x,i)=>`<article class="kas-member" style="margin-top:9px"><div class="kas-member-head"><b>${esc(x.nama)}</b><strong class="${x.sisa>0?'hutang':''}">${x.sisa>0?rp(x.sisa):'Lunas'}</strong><span class="small">Pinjaman ${rp(x.jumlah)} · ${esc(tglPendek(x.tanggal))}</span></div><div class="small" style="margin-top:5px">Sudah dibayar ${rp(x.dibayar)} · ${x.cicilan.length} kali cicilan</div>${x.cicilan.length?`<div class="small" style="margin-top:4px">${x.cicilan.map(y=>`${esc(tglPendek(y.tanggal))}: ${rp(y.jumlah)}`).join(' · ')}</div>`:''}<div class="mbtns" style="justify-content:flex-start;margin-top:8px">${x.sisa>0?`<button class="btn sm" type="button" data-kp-cicil="${i}">Catat cicilan</button>`:''}</div></article>`).join(''):'<div class="empty">Belum ada pinjaman anggota.</div>';
+      $('#kpIsi').innerHTML=rows.length?rows.map((x,i)=>`<article class="kas-member" style="margin-top:9px"><div class="kas-member-head"><b>${esc(x.nama)}</b><strong class="${x.sisa>0?'hutang':''}">${x.sisa>0?rp(x.sisa):'Lunas'}</strong><span class="small">Pinjaman ${rp(x.jumlah)} · ${esc(tglPendek(x.tanggal))}</span></div><div class="small" style="margin-top:5px">Sudah dibayar ${rp(x.dibayar)} · ${x.cicilan.length} kali cicilan</div>${x.cicilan.length?`<div class="small" style="margin-top:4px">${x.cicilan.map(y=>`${esc(tglPendek(y.tanggal))}: ${rp(y.jumlah)}`).join(' · ')}</div>`:''}<div class="mbtns" style="justify-content:flex-start;margin-top:8px">${x.sisa>0?`<button class="btn sm" type="button" data-kp-cicil="${i}">Catat cicilan</button>${x.token?`<button class="btn ghost sm" type="button" data-kp-link="${i}">Salin link bayar</button>`:''}`:''}</div></article>`).join(''):'<div class="empty">Belum ada pinjaman anggota.</div>';
       window.KAS_PINJAMAN_TAMPIL=rows;
     } catch(e) { $('#kpIsi').innerHTML=`<div class="empty">Gagal memuat pinjaman: ${esc(e.message)}</div>`; }
   };
@@ -313,6 +315,8 @@ VIEWS.kas = async function () {
     $('#kpSimpan').onclick=async()=>{const jumlah=Number($('#kpJumlah').value);if(!$('#kpAnggota').value||!(jumlah>0)){toast('Pilih anggota dan isi jumlah pinjaman',true);return;}const b=$('#kpSimpan');b.disabled=true;const r=await sb.rpc('admin_buat_pinjaman',{p_driver_slug:$('#kpAnggota').value,p_jumlah:jumlah,p_tanggal:$('#kpTanggal').value||null,p_keterangan:$('#kpKet').value.trim()||null});b.disabled=false;if(r.error){toast(r.error.message,true);return;}toast('Pinjaman dicatat dan kas diperbarui');closeModal();gambar();};
   });
   $('#kpIsi').addEventListener('click',async(e)=>{
+    const link=e.target.closest('[data-kp-link]');
+    if(link){const x=window.KAS_PINJAMAN_TAMPIL?.[Number(link.dataset.kpLink)];if(!x||!x.token)return;const url=`https://tempera.id/kas-bayar.html?t=${encodeURIComponent(x.token)}&pinjaman=${encodeURIComponent(x.id)}`;try{await navigator.clipboard.writeText(url);toast('Link pembayaran pinjaman tersalin');}catch(_){prompt('Salin link pembayaran ini:',url);}return;}
     const b=e.target.closest('[data-kp-cicil]');if(!b)return;
     const x=window.KAS_PINJAMAN_TAMPIL?.[Number(b.dataset.kpCicil)];if(!x)return;
     openModal(`<h2>Cicilan — ${esc(x.nama)}</h2><div class="help">Sisa utang: <b>${rp(x.sisa)}</b></div><div class="fgrid"><div><label>Jumlah cicilan (Rp)<input id="kpBayar" type="number" min="1" max="${x.sisa}" step="1000" placeholder="${x.sisa}"></label></div><div><label>Tanggal bayar<input id="kpTglBayar" type="date" value="${new Date().toISOString().slice(0,10)}"></label></div><div class="full"><label>Keterangan<input id="kpKetBayar" maxlength="250"></label></div></div><div class="mbtns"><button class="btn ghost" id="kpBatalBayar" type="button">Batal</button><button class="btn" id="kpSimpanBayar" type="button">Catat cicilan</button></div>`);
