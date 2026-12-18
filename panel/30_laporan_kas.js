@@ -30,7 +30,7 @@ async function loadLaporan() {
       <div class="stat"><div class="v">${rp(sum(rows, 'admin_cut_amount'))}</div><div class="l">Potongan admin</div></div>
       <div class="stat"><div class="v">${rp(sum(rows, 'driver_earning'))}</div><div class="l">Pendapatan driver</div></div>
     </div>
-    <div class="card" style="margin-bottom:14px"><h2>Per pembawa pesanan</h2><div class="tablewrap"><table>
+    <div class="card" style="border:1px solid #a5f3fc;border-radius:12px;box-shadow:0 2px 8px rgba(8,145,178,.06);margin-bottom:14px"><h2>Per pembawa pesanan</h2><div class="tablewrap"><table>
       <thead><tr><th>Pembawa pesanan</th><th class="num">Trip</th><th class="num">Omzet</th><th class="num">Pendapatan</th></tr></thead>
       <tbody>${drvRows || '<tr><td colspan="4" class="empty">Belum ada data.</td></tr>'}</tbody></table></div>
       <div class="help" style="margin-top:8px">Pendapatan dicatat untuk yang membawa pesanan (pemilik link/QR). Bila driver itu melemparkan trip ke orang lain, pendapatan tetap di sini &mdash; pembagian dengan pelaksana adalah urusan mereka sendiri.</div></div>
@@ -112,7 +112,7 @@ VIEWS.kas = async function () {
     const rows = tampil.map((b) => {
       const x = perBulan.get(b);
       const rincian = Object.entries(x.rincianKeluar).sort((a, c) => c[1] - a[1]).map(([k, n]) => `<div class="small">${esc(k)}: ${rp(n)}</div>`).join('') || '—';
-      return `<tr><td class="kas-bulan-label" style="text-align:center!important;font-size:17px;font-weight:800;padding-top:13px;padding-bottom:13px"><b>${esc(new Date(b + '-15T00:00:00').toLocaleDateString('id-ID', { month: 'long', year: 'numeric' }))}</b></td>
+      return `<tr><td class="kas-bulan-label" style="text-align:center!important;font-size:17px;font-weight:800;padding:13px 8px;background:#ecfeff"><b style="display:inline-block;background:#0e7490;color:#ffffff;border:1px solid #0891b2;border-radius:10px;padding:8px 14px;letter-spacing:.2px;box-shadow:0 2px 5px rgba(8,145,178,.18)">${esc(new Date(b + '-15T00:00:00').toLocaleDateString('id-ID', { month: 'long', year: 'numeric' }))}</b></td>
         <td class="num">${rp(x.kas)}</td>${judulKhusus.map((j) => `<td class="num">${rp(x.khusus[j] || 0)}</td>`).join('')}
         <td class="num">${rp(x.lain)}</td><td>${rincian}</td><td class="num">${rp(x.keluar)}</td>
         <td class="num" style="color:${x.surplus < 0 ? 'var(--danger)' : '#166534'};font-weight:700">${rp(x.surplus)}</td><td class="num"><b>${rp(x.saldoAkhir)}</b></td></tr>`;
@@ -144,7 +144,7 @@ VIEWS.kas = async function () {
       </div>
       <div class="help" style="margin-top:8px">Satu link sama untuk semua anggota — semua orang melihat pembukuan yang sama. Ganti token akan mematikan link lama.</div>
     </div>
-    <div class="card"><h2>Ringkasan kas per bulan</h2>
+    <div class="card" style="border:1px solid #a5f3fc;border-radius:12px;box-shadow:0 2px 8px rgba(8,145,178,.06)"><h2>Ringkasan kas per bulan</h2>
       <div class="help" style="margin-bottom:10px">Pilih rentang bulan yang ingin dilihat. Kosongkan salah satu atau kedua tanggal untuk rentang terbuka. Saldo akhir tetap merupakan saldo kumulatif buku kas.</div>
       <div class="row2" style="margin-bottom:12px"><label>Dari bulan<input id="kasDari" type="month"></label><label>Sampai bulan<input id="kasSampai" type="month"></label><button class="btn ghost sm" type="button" id="kasResetRentang">Tampilkan semua</button></div>
       <div id="kasRingkasan"><div class="empty">Memuat…</div></div></div>`;
