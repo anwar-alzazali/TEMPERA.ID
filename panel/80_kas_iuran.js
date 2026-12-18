@@ -75,6 +75,27 @@ VIEWS.kas = async function () {
       <div class="help">Semua anggota aktif (kecuali bebas iuran) otomatis menjadi peserta. Nominal per orang bisa diubah di "Kelola". Uang iuran khusus terpisah dari saldo kas.</div>
       <div id="ikList" style="margin-top:12px"><div class="empty">Memuat…</div></div></div>`;
   v.appendChild(box);
+  // Tab bertingkat: konten berpindah panel, bukan ditumpuk dalam satu halaman.
+  const kartuAsli = Array.from(v.querySelectorAll(':scope > .card'));
+  const statistik = v.querySelector(':scope > .stats');
+  const kartuLink = kartuAsli.find((x) => (x.querySelector('h2')?.textContent || '').includes('Link kas'));
+  const kartuLaporan = kartuAsli.find((x) => (x.querySelector('h2')?.textContent || '').includes('Ringkasan kas per bulan'));
+  const pBulanan = document.createElement('section'); pBulanan.dataset.kasPanel = 'bulanan';
+  const pKhusus = document.createElement('section'); pKhusus.dataset.kasPanel = 'khusus'; pKhusus.hidden = true;
+  const pLaporan = document.createElement('section'); pLaporan.dataset.kasPanel = 'laporan'; pLaporan.hidden = true;
+  const navKas = document.createElement('div'); navKas.className = 'kas-subtabs';
+  [['bulanan','Kas Bulanan'],['khusus','Iuran Khusus'],['laporan','Laporan']].forEach(([key,label],i) => { const b=document.createElement('button'); b.type='button'; b.dataset.kasTab=key; b.textContent=label; if(!i)b.className='on'; navKas.append(b); });
+  const styleKas = document.createElement('style'); styleKas.textContent = '.kas-subtabs{display:flex;gap:5px;padding:5px;background:var(--soft,#f1f5f9);border:1px solid var(--line);border-radius:12px;margin:12px 0;position:sticky;top:0;z-index:5}.kas-subtabs button{flex:1;min-width:0;border:0;border-radius:8px;padding:9px 4px;background:transparent;color:var(--muted);font:600 13px system-ui}.kas-subtabs button.on{background:var(--card,#fff);color:var(--ink);box-shadow:0 1px 3px #0002}.kas-subtabs~section[hidden]{display:none!important}';
+  if (!document.getElementById('kasSubtabStyle')) { styleKas.id='kasSubtabStyle'; document.head.append(styleKas); }
+  if (box.children[0]) pBulanan.append(box.children[0]);
+  if (box.children[1]) pBulanan.append(box.children[1]);
+  if (box.children[2]) pKhusus.append(box.children[2]);
+  if (statistik) pLaporan.append(statistik);
+  if (kartuLink) pLaporan.append(kartuLink);
+  if (kartuLaporan) pLaporan.append(kartuLaporan);
+  box.replaceChildren(pBulanan,pKhusus,pLaporan);
+  v.insertBefore(navKas,box);
+  navKas.addEventListener('click',(e)=>{ const b=e.target.closest('[data-kas-tab]'); if(!b)return; navKas.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b)); box.querySelectorAll('[data-kas-panel]').forEach(x=>{x.hidden=x.dataset.kasPanel!==b.dataset.kasTab;}); });
   let REKAP = null;
   const gambarRekap = () => { $('#rkIsi').innerHTML = REKAP ? htmlRekap(REKAP, +$('#rkPer').value) : ''; };
   try { REKAP = await dataRekap(); gambarRekap(); } catch (e) { $('#rkIsi').innerHTML = `<div class="empty">Gagal memuat: ${esc(e.message)}</div>`; }
