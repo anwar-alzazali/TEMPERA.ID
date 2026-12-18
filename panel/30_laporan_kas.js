@@ -112,7 +112,7 @@ VIEWS.kas = async function () {
     const rows = tampil.map((b) => {
       const x = perBulan.get(b);
       const rincian = Object.entries(x.rincianKeluar).sort((a, c) => c[1] - a[1]).map(([k, n]) => `<div class="small">${esc(k)}: ${rp(n)}</div>`).join('') || '—';
-      return `<tr><td class="kas-bulan-label" style="text-align:center!important;font-size:17px;font-weight:800;padding-top:13px;padding-bottom:13px"><b>${esc(new Date(b + '-15T00:00:00').toLocaleDateString('id-ID', { month: 'long', year: 'numeric' }))}</b></td>
+      return `<tr><td class="kas-bulan-label" style="text-align:center!important;font-size:17px;font-weight:800;padding:13px 8px;background:#ecfeff"><b style="display:inline-block;background:#0e7490;color:#ffffff;border:1px solid #0891b2;border-radius:10px;padding:8px 14px;letter-spacing:.2px;box-shadow:0 2px 5px rgba(8,145,178,.18)">${esc(new Date(b + '-15T00:00:00').toLocaleDateString('id-ID', { month: 'long', year: 'numeric' }))}</b></td>
         <td class="num">${rp(x.kas)}</td>${judulKhusus.map((j) => `<td class="num">${rp(x.khusus[j] || 0)}</td>`).join('')}
         <td class="num">${rp(x.lain)}</td><td>${rincian}</td><td class="num">${rp(x.keluar)}</td>
         <td class="num" style="color:${x.surplus < 0 ? 'var(--danger)' : '#166534'};font-weight:700">${rp(x.surplus)}</td><td class="num"><b>${rp(x.saldoAkhir)}</b></td></tr>`;
