@@ -272,7 +272,7 @@ function teksRekapKasGabungan(rekap, pinjaman) {
     baris.push(`• ${x.nama}`, `  Pinjaman: ${rp(x.jumlah)}`, `  Sudah dicicil: ${rp(x.dibayar)}`, `  Sisa utang: ${rp(x.sisa)}`);
   });
   baris.push(`Total sisa pinjaman: ${rp(aktif.reduce((s,x)=>s+x.sisa,0))}`);
-  return baris.join('\\n');
+  return baris.join('\n');
 }
 const _kasDenganPinjaman = VIEWS.kas;
 VIEWS.kas = async function () {
