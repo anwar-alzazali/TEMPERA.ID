@@ -421,16 +421,10 @@ function kolomIuranTampil(iu){
 function tabelRekap(iu){
   const kolom=kolomIuranTampil(iu);
   const rows=[...iu.anggota].sort((a,b)=>b.tunggakan-a.tunggakan||String(a.kode).localeCompare(String(b.kode)));
-  return `<table><thead><tr><th>Anggota</th>${kolom.map(x=>`<th>${esc(blnPendek(x.bulan))}</th>`).join('')}<th>Tunggakan</th></tr></thead><tbody>
-    ${rows.map(a=>`<tr class="${a.saya?'me':''}"><td>${esc(a.nama)}<div class="note">${esc(a.kode||'')}${a.dimuka?` · di muka ${a.dimuka} bln`:''}</div></td>${kolom.map(x=>`<td>${IKON[a.status[x.i]]||'–'}</td>`).join('')}<td class="${a.tunggakan>0?'hutang':''}">${a.tunggakan>0?rp(a.tunggakan):'–'}</td></tr>`).join('')}
-  </tbody></table>`;
-}
-function tabelKhusus(k){
-  return `<table><thead><tr><th>Anggota</th><th>Iuran</th><th>Dibayar</th><th>Sisa</th></tr></thead><tbody>
-    ${k.peserta.map(p=>`<tr class="${p.saya?'me':''}"><td>${esc(p.nama)}</td><td>${rp(p.nominal)}</td><td>${rp(Math.min(p.terbayar,p.nominal))}</td><td class="${p.sisa>0?'hutang':''}">${p.sisa>0?rp(p.sisa):'✅'}</td></tr>`).join('')}
-  </tbody></table>`;
-}
-function cetak(judul,sub,isi){
+  return `<div class="kas-mitra-members">${rows.map(a=>`<article class="kas-mitra-member"><div class="kas-mitra-member-head"><b>${esc(a.nama)}</b><strong class="${a.tunggakan>0?'hutang':''}">${a.tunggakan>0?rp(a.tunggakan):'Lunas'}</strong><span class="note">${esc(a.kode||'')}${a.dimuka?` · di muka ${a.dimuka} bln`:''}</span></div><div class="kas-mitra-months">${kolom.map(x=>`<div><span>${esc(blnPendek(x.bulan))}</span><b>${IKON[a.status[x.i]]||'–'}</b></div>`).join('')}</div></article>`).join('')||'<div class="empty">Belum ada anggota yang ditagih.</div>'}</div>`;
+}function tabelKhusus(k){
+  return `<div class="kas-mitra-members">${k.peserta.map(p=>`<article class="kas-mitra-member"><div class="kas-mitra-member-head"><b>${esc(p.nama)}</b><strong class="${p.sisa>0?'hutang':''}">${p.sisa>0?rp(p.sisa):'Lunas'}</strong></div><div class="kas-mitra-special-values"><span>Iuran <b>${rp(p.nominal)}</b></span><span>Dibayar <b>${rp(Math.min(p.terbayar,p.nominal))}</b></span></div></article>`).join('')||'<div class="empty">Belum ada peserta.</div>'}</div>`;
+}function cetak(judul,sub,isi){
   const w=window.open('','_blank'); if(!w){ alert('Izinkan jendela baru (pop-up) untuk mencetak.'); return; }
   w.document.write(`<!DOCTYPE html><html lang="id"><head><meta charset="UTF-8"><title>${esc(judul)}</title><style>
     body{font-family:system-ui,Arial,sans-serif;color:#0f172a;margin:24px}h1{font-size:18px;margin:0}p{margin:4px 0 14px;color:#475569;font-size:12px}
