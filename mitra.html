@@ -483,7 +483,7 @@ function gambarKas(k, iu){
   for (let i=0;i<jumlahKhusus;i++) if (isiKas[i+1]) pKhusus.append(isiKas[i+1]);
   const transaksiBulan = new Map();
   transaksiTampil.forEach((x)=>{
-    const b=String(x.tanggal||'').slice(0,7); if(!/^\\d{4}-\\d{2}$/.test(b))return;
+    const b=String(x.tanggal||'').slice(0,7); if(!/^\d{4}-\d{2}$/.test(b))return;
     if(!transaksiBulan.has(b))transaksiBulan.set(b,{kas:0,lain:0,keluar:0,rincian:{},saldo:0});
     const m=transaksiBulan.get(b),n=Number(x.jumlah)||0;
     if(n>0&&x.jenis==='setoran_driver')m.kas+=n; else if(n>0)m.lain+=n;
